@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Item } from "../api";
 import SourcePreview from "./SourcePreview";
@@ -42,6 +42,31 @@ it("displays plain text for an unsupported highlighting grammar", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<tag>")));
   render(<SourcePreview item={item} language="unknown" />);
   expect((await screen.findByText("<tag>")).tagName).toBe("CODE");
+});
+
+it("copies the source text without line numbers or highlighting markup", async () => {
+  const source = "<h1>Hello</h1>\r\n";
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(source)));
+  render(<SourcePreview item={item} language="xml" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Copy code" }));
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(source);
+  await screen.findByText("Copied to clipboard");
+});
+
+it("offers manual copying if clipboard access is denied", async () => {
+  const writeText = vi.fn().mockRejectedValue(new Error("Denied"));
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(new Response("<h1>Hi</h1>")),
+  );
+  render(<SourcePreview item={item} language="xml" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Copy code" }));
+  await screen.findByText(
+    "Could not copy. Select the code to copy it manually.",
+  );
 });
 
 it("does not fetch a file known to exceed the preview limit", () => {

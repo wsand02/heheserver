@@ -98,9 +98,33 @@ function highlight(source: string, language: string) {
   }
 }
 
+async function copyText(text: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+
+  // The gallery can also be served over plain HTTP on a local network.
+  const field = document.createElement("textarea");
+  field.value = text;
+  field.readOnly = true;
+  field.style.cssText = "position: fixed; opacity: 0; pointer-events: none;";
+  const previousFocus = document.activeElement;
+  document.body.append(field);
+  try {
+    field.select();
+    if (!document.execCommand("copy")) throw new Error("Copy unavailable");
+  } finally {
+    field.remove();
+    if (previousFocus instanceof HTMLElement) {
+      previousFocus.focus({ preventScroll: true });
+    }
+  }
+}
+
 type Preview =
   | { error: string }
-  | { source: string; markup?: string; lineCount: number };
+  | { text: string; source: string; markup?: string; lineCount: number };
 
 export default function SourcePreview({
   item,
@@ -110,6 +134,9 @@ export default function SourcePreview({
   language: string;
 }) {
   const [preview, setPreview] = useState<Preview>();
+  const [copyStatus, setCopyStatus] = useState<
+    "copying" | "copied" | "failed"
+  >();
   const { size, url } = item;
 
   useEffect(() => {
@@ -121,6 +148,7 @@ export default function SourcePreview({
         if (signal.aborted) return;
         const source = text.replace(/\r\n?/g, "\n");
         setPreview({
+          text,
           source,
           markup: highlight(source, language),
           lineCount: source.split("\n").length,
@@ -137,25 +165,51 @@ export default function SourcePreview({
   if ("error" in preview) return <p role="alert">{preview.error}</p>;
 
   const numbers = Array.from({ length: preview.lineCount }, (_, i) => i + 1);
+  const copy = async () => {
+    if (copyStatus === "copying") return;
+    setCopyStatus("copying");
+    try {
+      await copyText(preview.text);
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("failed");
+    }
+  };
   return (
-    <div
-      className="source-preview"
-      data-source-preview
-      role="region"
-      aria-label={`Source code for ${item.name}`}
-      tabIndex={0}
-    >
-      <div className="source-lines">
-        <pre className="source-gutter" aria-hidden="true">
-          {numbers.join("\n")}
-        </pre>
-        <pre className="source-code">
-          {preview.markup === undefined ? (
-            <code>{preview.source}</code>
-          ) : (
-            <code dangerouslySetInnerHTML={{ __html: preview.markup }} />
-          )}
-        </pre>
+    <div className="source-panel">
+      <div className="source-toolbar">
+        <span role="status">
+          {copyStatus === "copied" && "Copied to clipboard"}
+          {copyStatus === "failed" &&
+            "Could not copy. Select the code to copy it manually."}
+        </span>
+        <button
+          type="button"
+          onClick={copy}
+          aria-disabled={copyStatus === "copying"}
+        >
+          Copy code
+        </button>
+      </div>
+      <div
+        className="source-preview"
+        data-source-preview
+        role="region"
+        aria-label={`Source code for ${item.name}`}
+        tabIndex={0}
+      >
+        <div className="source-lines">
+          <pre className="source-gutter" aria-hidden="true">
+            {numbers.join("\n")}
+          </pre>
+          <pre className="source-code">
+            {preview.markup === undefined ? (
+              <code>{preview.source}</code>
+            ) : (
+              <code dangerouslySetInnerHTML={{ __html: preview.markup }} />
+            )}
+          </pre>
+        </div>
       </div>
     </div>
   );
