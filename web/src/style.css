@@ -155,6 +155,7 @@ small,
   min-width: 0;
 }
 .preview {
+  container-type: size;
   display: block;
   position: relative;
   aspect-ratio: 4/3;
@@ -168,13 +169,77 @@ small,
   display: block;
 }
 .placeholder {
+  --file-accent: light-dark(#506178, #adbbcf);
+  --file-tint: color-mix(in srgb, var(--file-accent) 11%, var(--surface));
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: clamp(4px, 5cqh, 12px);
   width: 100%;
   height: 100%;
-  font-size: 2rem;
-  color: var(--muted);
+  color: var(--file-accent);
+  background: radial-gradient(
+    ellipse at 50% 32%,
+    var(--surface),
+    var(--file-tint) 85%
+  );
+}
+.file-tile-dir {
+  --file-accent: light-dark(#8e5a13, #f0bb65);
+}
+.file-tile-image {
+  --file-accent: light-dark(#1a756c, #67d7c2);
+}
+.file-tile-video {
+  --file-accent: light-dark(#6545a2, #c5a9ff);
+}
+.file-tile-audio {
+  --file-accent: light-dark(#a13f78, #f3a4d4);
+}
+.file-tile-pdf {
+  --file-accent: light-dark(#aa3d45, #ff9da4);
+}
+.file-tile-document {
+  --file-accent: light-dark(#275eb0, #99c2ff);
+}
+.file-tile-spreadsheet {
+  --file-accent: light-dark(#287044, #8edaaa);
+}
+.file-tile-presentation {
+  --file-accent: light-dark(#a34a26, #ffb494);
+}
+.file-tile-archive {
+  --file-accent: light-dark(#78621c, #e5cf7a);
+}
+.file-tile-code {
+  --file-accent: light-dark(#216784, #83cfe9);
+}
+.file-illustration {
+  width: clamp(30px, 48cqh, 96px);
+  max-width: 70%;
+  max-height: 65%;
+  filter: drop-shadow(0 3px 6px var(--file-tint));
+}
+.file-paper {
+  fill: var(--surface);
+}
+.file-detail-fill {
+  fill: color-mix(in srgb, var(--file-accent) 24%, var(--surface));
+}
+.file-extension {
+  max-width: 84%;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--file-accent) 30%, transparent);
+  border-radius: 5px;
+  background: var(--surface);
+  font:
+    700 0.6875rem / 1.25 ui-monospace,
+    monospace;
+  letter-spacing: 0.06em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .directory-collage {
   display: grid;
@@ -198,6 +263,10 @@ small,
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+.directory-cell .file-illustration {
+  width: clamp(18px, 24cqh, 48px);
+  max-height: 75%;
 }
 .directory-collage img {
   object-fit: cover;

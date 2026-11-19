@@ -1,12 +1,13 @@
 import React, { useState } from "react";
 import { plainClick, type Item } from "../api";
+import { FileIcon } from "./FileIcon";
 
 function DirectoryCell({ src }: { src: string }) {
   const [failed, setFailed] = useState(false);
   return (
     <span className="directory-cell">
       {failed ? (
-        <span className="placeholder">▰</span>
+        <FileIcon type="dir" />
       ) : (
         <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
       )}
@@ -32,20 +33,19 @@ function Preview({ item }: { item: Item }) {
     );
   }
   return item.thumbnail && !failed ? (
-    <img
-      src={item.thumbnail}
-      alt=""
-      loading="lazy"
-      width={item.width || 640}
-      height={item.height || 360}
-      onError={() => setFailed(true)}
-    />
+    <>
+      <img
+        src={item.thumbnail}
+        alt=""
+        loading="lazy"
+        width={item.width || 640}
+        height={item.height || 360}
+        onError={() => setFailed(true)}
+      />
+      {item.type === "video" && <span className="play">▶</span>}
+    </>
   ) : (
-    <span className="placeholder">
-      {failed
-        ? "Preview unavailable"
-        : { video: "▶", audio: "♫", dir: "▰" }[item.type] || "◇"}
-    </span>
+    <FileIcon type={item.type} name={item.name} />
   );
 }
 export function GalleryGrid({
@@ -76,8 +76,7 @@ export function GalleryGrid({
               } else open(e, item.viewerUrl);
             }}
           >
-            <Preview item={item} />
-            {item.type === "video" && <span className="play">▶</span>}
+            <Preview key={item.thumbnail} item={item} />
           </a>
           <div className="tile-details">
             <a

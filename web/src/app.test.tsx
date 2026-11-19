@@ -160,8 +160,8 @@ describe("directory previews", () => {
     fireEvent.error(link.querySelector("img")!);
     expect(link.querySelectorAll("img")).toHaveLength(1);
     expect(
-      link.querySelector(".directory-cell .placeholder")?.textContent,
-    ).toBe("▰");
+      link.querySelector(".directory-cell .placeholder svg title")?.textContent,
+    ).toBe("Folder");
     expect(link.textContent).toContain("Folder");
   });
   it("keeps the folder icon when no preview is available", async () => {
@@ -172,7 +172,38 @@ describe("directory previews", () => {
     render(<App />);
     const link = await screen.findByRole("link", { name: "Open album" });
     expect(link.querySelector("img")).toBeNull();
-    expect(link.querySelector(".placeholder")?.textContent).toBe("▰");
+    expect(link.querySelector(".placeholder svg title")?.textContent).toBe(
+      "Folder",
+    );
+  });
+  it("shows file type icons for missing and failed thumbnails", async () => {
+    const archive = {
+      ...item,
+      name: "backup.ZIP",
+      path: "/backup.ZIP",
+      type: "other",
+      thumbnail: undefined,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        response({
+          ...collection,
+          items: [{ ...item, thumbnail: "/broken.png" }, archive],
+        }),
+      ),
+    );
+    render(<App />);
+    const photo = await screen.findByRole("link", { name: "Open photo.png" });
+    const backup = screen.getByRole("link", { name: "Open backup.ZIP" });
+    expect(backup.querySelector(".placeholder svg title")?.textContent).toBe(
+      "archive",
+    );
+    expect(backup.querySelector(".file-extension")?.textContent).toBe("ZIP");
+    fireEvent.error(photo.querySelector("img")!);
+    expect(photo.querySelector(".placeholder svg title")?.textContent).toBe(
+      "image",
+    );
   });
 });
 describe("routing", () => {

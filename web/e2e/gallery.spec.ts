@@ -1,6 +1,96 @@
 import { test, expect } from "@playwright/test";
 
 for (const theme of ["light", "dark"]) {
+  test(`file fallback tiles in ${theme} theme`, async ({ page }, testInfo) => {
+    const files = [
+      { name: "Album", type: "dir", icon: "dir", label: "" },
+      {
+        name: "Photo.PNG",
+        type: "image",
+        icon: "image",
+        label: "PNG",
+        thumbnail: "/broken.png",
+      },
+      { name: "Clip.mp4", type: "video", icon: "video", label: "MP4" },
+      { name: "Track.flac", type: "audio", icon: "audio", label: "FLAC" },
+      { name: "Guide.pdf", type: "other", icon: "pdf", label: "PDF" },
+      { name: "Draft.docx", type: "other", icon: "document", label: "DOCX" },
+      {
+        name: "Budget.xlsx",
+        type: "other",
+        icon: "spreadsheet",
+        label: "XLSX",
+      },
+      { name: "Talk.pptx", type: "other", icon: "presentation", label: "PPTX" },
+      { name: "Backup.zip", type: "other", icon: "archive", label: "ZIP" },
+      { name: "main.go", type: "other", icon: "code", label: "GO" },
+      {
+        name: "Sample.unrecognizedextensionformat",
+        type: "other",
+        icon: "file",
+        label: "UNRECOGNIZEDEXTENSIONFORMAT",
+      },
+      { name: "LICENSE", type: "other", icon: "file", label: "" },
+    ];
+    await page.route("**/broken.png", (route) => route.abort());
+    await page.route("**/api/gallery?*", (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            ...files,
+            { name: "Loaded.svg", type: "image", thumbnail: "/fs/1.svg" },
+          ].map((file) => ({
+            ...file,
+            path: `/${file.name}`,
+            url: `/fs/${file.name}`,
+            viewerUrl: `/post/?path=${encodeURIComponent(file.name)}`,
+          })),
+          page: 1,
+          pages: 1,
+          total: files.length + 1,
+        },
+      }),
+    );
+    await page.goto("/?path=%2F");
+    await page.getByRole("combobox", { name: "Theme" }).selectOption(theme);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+
+    for (const file of files) {
+      const link = page.getByRole("link", {
+        name: `Open ${file.name}`,
+        exact: true,
+      });
+      await link.scrollIntoViewIfNeeded();
+      const placeholder = link.locator(`.file-tile-${file.icon}`);
+      await expect(placeholder.locator("svg")).toBeVisible();
+      const label = placeholder.locator(".file-extension");
+      if (file.label) {
+        await expect(label).toHaveText(file.label);
+        const labelBox = (await label.boundingBox())!;
+        const tileBox = (await placeholder.boundingBox())!;
+        expect(labelBox.x).toBeGreaterThan(tileBox.x);
+        expect(labelBox.x + labelBox.width).toBeLessThan(
+          tileBox.x + tileBox.width,
+        );
+        expect(labelBox.y + labelBox.height).toBeLessThan(
+          tileBox.y + tileBox.height,
+        );
+      } else {
+        await expect(label).toHaveCount(0);
+      }
+    }
+    const loaded = page.getByRole("link", { name: "Open Loaded.svg" });
+    await loaded.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => loaded.locator("img").evaluate((img) => img.naturalWidth))
+      .toBeGreaterThan(0);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.screenshot({
+      path: testInfo.outputPath("file-tiles.png"),
+      fullPage: true,
+    });
+  });
+
   test(`directory collages in ${theme} theme`, async ({ page }, testInfo) => {
     await page.route("**/api/gallery?*", (route) =>
       route.fulfill({
