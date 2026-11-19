@@ -517,6 +517,23 @@ export function Player({ item }: { item: Item }) {
     );
   if (item.type === "image" || item.type === "video")
     return <ZoomPreview item={item} />;
+  if (item.isPdf) {
+    const fallback = (
+      <p>PDF preview unavailable. Use Download or Open original below.</p>
+    );
+    if (navigator.pdfViewerEnabled === false) return fallback;
+    return (
+      <object
+        className="pdf-preview"
+        data={item.url}
+        type="application/pdf"
+        aria-label={`PDF preview of ${item.name}`}
+        tabIndex={0}
+      >
+        {fallback}
+      </object>
+    );
+  }
   if (item.type === "audio")
     return (
       <audio

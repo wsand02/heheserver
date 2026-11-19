@@ -13,6 +13,7 @@ export type Item = {
   previews?: string[];
   viewerUrl: string;
   sourceLanguage?: string;
+  isPdf?: boolean;
 };
 export type Gallery = {
   items: Item[];

@@ -55,6 +55,10 @@ func (gi *GalleryItem) IsAudio() bool {
 	}
 }
 
+func (gi *GalleryItem) IsPDF() bool {
+	return !gi.IsDir && strings.EqualFold(filepath.Ext(gi.Filename), ".pdf")
+}
+
 // TypeCategory classifies the item into a single filter bucket:
 // "dir", "image", "video", "audio", or "other". It is the single source of
 // truth for type-based filtering, built on the Is* predicates above.

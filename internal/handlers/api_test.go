@@ -18,6 +18,28 @@ import (
 	"github.com/wsand02/heheserver/internal/fs"
 )
 
+func TestPDFPreviewMetadata(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "Guide.PDF"), []byte("%PDF-1.7"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	hfs := testHFS(t, root)
+	w := httptest.NewRecorder()
+	MediaAPI(w, httptest.NewRequest("GET", "/api/media?path=/Guide.PDF&type=other", nil), "/Guide.PDF", hfs, &config.Config{Split: 10})
+	var media mediaResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &media); err != nil || w.Code != 200 {
+		t.Fatalf("media response %d: %s", w.Code, w.Body)
+	}
+	if !media.Item.IsPDF || media.Item.Type != "other" || media.Position != 1 || media.Item.URL != "/fs/Guide.PDF" {
+		t.Fatalf("unexpected PDF response: %+v", media)
+	}
+	w = httptest.NewRecorder()
+	http.FileServer(hfs).ServeHTTP(w, httptest.NewRequest("GET", media.Item.URL[len("/fs"):], nil))
+	if w.Code != 200 || w.Header().Get("Content-Type") != "application/pdf" {
+		t.Fatalf("unexpected PDF file response: %d, %v", w.Code, w.Header())
+	}
+}
+
 func TestSourcePreviewMetadata(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"main.GO", "next.go", "note.txt", "photo.png"} {

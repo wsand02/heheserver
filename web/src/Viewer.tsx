@@ -59,7 +59,7 @@ export function Viewer({
       if (overlay && e.key === "Tab") {
         const nodes = Array.from(
           box.current?.querySelectorAll<HTMLElement>(
-            "a[href],button:not(:disabled),input:not(:disabled),video,audio,[data-source-preview]",
+            "a[href],button:not(:disabled),input:not(:disabled),video,audio,.pdf-preview,[data-source-preview]",
           ) || [],
         );
         const first = nodes[0],
@@ -83,7 +83,7 @@ export function Viewer({
       if (
         e.target instanceof Element &&
         e.target.closest(
-          "input,textarea,select,video,audio,[contenteditable],[data-source-preview]",
+          "input,textarea,select,video,audio,.pdf-preview,[contenteditable],[data-source-preview]",
         )
       )
         return;
@@ -143,12 +143,13 @@ export function Viewer({
           </div>
         </header>
         <div
-          className={`stage${sourceLanguage ? " stage-source" : item?.type === "image" ? " stage-image" : ""}`}
+          className={`stage${sourceLanguage ? " stage-source" : item?.isPdf ? " stage-pdf" : item?.type === "image" ? " stage-image" : ""}`}
           onTouchStart={(event) => {
             swipe.current = null;
             if (
               !data ||
               sourceLanguage ||
+              item?.isPdf ||
               event.touches.length !== 1 ||
               (window.visualViewport?.scale ?? 1) > 1 ||
               (event.target as Element).closest(
@@ -233,7 +234,7 @@ export function Viewer({
         </div>
         {data && (data.previous || data.next) && (
           <p className="viewer-hint">
-            {sourceLanguage
+            {sourceLanguage || item?.isPdf
               ? "Use the previous and next buttons to browse"
               : "Swipe left or right, or use the arrow keys to browse"}
           </p>

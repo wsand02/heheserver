@@ -20,6 +20,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   for (const key of [
     "fullscreenEnabled",
@@ -29,6 +30,33 @@ afterEach(() => {
     Reflect.deleteProperty(document, key);
   }
 });
+
+it.each([true, false])(
+  "shows the PDF preview when inline support is %s",
+  (enabled) => {
+    vi.stubGlobal("navigator", { pdfViewerEnabled: enabled });
+    const { container } = render(
+      <Player
+        item={
+          {
+            type: "other",
+            isPdf: true,
+            url: "/fs/Guide.PDF",
+            name: "Guide.PDF",
+          } as Item
+        }
+      />,
+    );
+    const preview = container.querySelector("object");
+    if (enabled) {
+      expect(preview?.getAttribute("data")).toBe("/fs/Guide.PDF");
+      expect(preview?.getAttribute("type")).toBe("application/pdf");
+    } else {
+      expect(preview).toBeNull();
+      expect(screen.getByText(/PDF preview unavailable/)).toBeTruthy();
+    }
+  },
+);
 
 function setup(enabled = false) {
   vi.spyOn(document, "fullscreenEnabled", "get").mockReturnValue(enabled);

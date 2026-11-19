@@ -35,6 +35,7 @@ type mediaItem struct {
 	Previews       []string  `json:"previews,omitempty"`
 	ViewerURL      string    `json:"viewerUrl"`
 	SourceLanguage string    `json:"sourceLanguage,omitempty"`
+	IsPDF          bool      `json:"isPdf,omitempty"`
 }
 type galleryResponse struct {
 	Items    []mediaItem `json:"items"`
@@ -150,6 +151,7 @@ func serializeItem(it models.GalleryItem, cfg *config.Config, r *http.Request, p
 	full := it.Path + it.Filename
 	out := mediaItem{Name: it.Filename, Path: full, Type: it.TypeCategory(), Size: it.Size, Modified: it.ModTime, Width: it.Width, Height: it.Height, URL: it.GetUrl(), ViewerURL: contextURL("/post/", full, r, page)}
 	out.SourceLanguage = it.SourceLanguage()
+	out.IsPDF = it.IsPDF()
 	if it.IsDir {
 		out.URL = contextURL("/", full+"/", r, 1)
 	} else if it.IsImage() {
@@ -264,7 +266,7 @@ func MediaAPI(w http.ResponseWriter, r *http.Request, ctx string, hfs *fs.HeheFS
 	media := []models.GalleryItem{}
 	index := -1
 	for _, it := range items {
-		if !it.IsDir && (it.IsImage() || it.IsVideo() || it.IsAudio() || it.SourceLanguage() != "") {
+		if !it.IsDir && (it.IsImage() || it.IsVideo() || it.IsAudio() || it.IsPDF() || it.SourceLanguage() != "") {
 			if it.Filename == current.Filename {
 				index = len(media)
 			}
