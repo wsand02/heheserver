@@ -12,6 +12,7 @@ export type Item = {
   thumbnail?: string;
   previews?: string[];
   viewerUrl: string;
+  sourceLanguage?: string;
 };
 export type Gallery = {
   items: Item[];

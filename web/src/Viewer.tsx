@@ -2,6 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { apiURL, getJSON, type Media } from "./api";
 import { Player } from "./components/Player";
 
+const SourcePreview = React.lazy(() => import("./components/SourcePreview"));
+
 export function Viewer({
   url,
   overlay,
@@ -57,7 +59,7 @@ export function Viewer({
       if (overlay && e.key === "Tab") {
         const nodes = Array.from(
           box.current?.querySelectorAll<HTMLElement>(
-            "a[href],button:not(:disabled),input:not(:disabled),video,audio",
+            "a[href],button:not(:disabled),input:not(:disabled),video,audio,[data-source-preview]",
           ) || [],
         );
         const first = nodes[0],
@@ -80,7 +82,9 @@ export function Viewer({
       }
       if (
         e.target instanceof Element &&
-        e.target.closest("input,textarea,select,video,audio,[contenteditable]")
+        e.target.closest(
+          "input,textarea,select,video,audio,[contenteditable],[data-source-preview]",
+        )
       )
         return;
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -99,6 +103,8 @@ export function Viewer({
   const nav = (target?: string) => {
     if (target) navigate(target);
   };
+  const item = data?.item;
+  const sourceLanguage = item?.sourceLanguage;
   return (
     <div
       className={overlay ? "viewer-backdrop" : "standalone"}
@@ -137,11 +143,12 @@ export function Viewer({
           </div>
         </header>
         <div
-          className={`stage${data?.item.type === "image" ? " stage-image" : ""}`}
+          className={`stage${sourceLanguage ? " stage-source" : item?.type === "image" ? " stage-image" : ""}`}
           onTouchStart={(event) => {
             swipe.current = null;
             if (
               !data ||
+              sourceLanguage ||
               event.touches.length !== 1 ||
               (window.visualViewport?.scale ?? 1) > 1 ||
               (event.target as Element).closest(
@@ -210,15 +217,25 @@ export function Viewer({
               {error}{" "}
               <button onClick={() => setRetry((n) => n + 1)}>Retry</button>
             </p>
-          ) : data ? (
-            <Player key={data.item.path} item={data.item} />
+          ) : item && sourceLanguage ? (
+            <React.Suspense fallback={<p role="status">Loading source…</p>}>
+              <SourcePreview
+                key={item.path}
+                item={item}
+                language={sourceLanguage}
+              />
+            </React.Suspense>
+          ) : item ? (
+            <Player key={item.path} item={item} />
           ) : (
             <p role="status">Loading media…</p>
           )}
         </div>
         {data && (data.previous || data.next) && (
           <p className="viewer-hint">
-            Swipe left or right, or use the arrow keys to browse
+            {sourceLanguage
+              ? "Use the previous and next buttons to browse"
+              : "Swipe left or right, or use the arrow keys to browse"}
           </p>
         )}
         {data && (

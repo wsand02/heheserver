@@ -1,5 +1,62 @@
 import { test, expect } from "@playwright/test";
 
+test("opens source previews and navigates between files", async ({ page }) => {
+  const items = ["main.go", "next.go"].map((name) => ({
+    name,
+    path: `/${name}`,
+    type: "other",
+    sourceLanguage: "go",
+    url: `/fs/${name}`,
+    viewerUrl: `/post/?path=%2F${name}`,
+    modified: "2026-01-01",
+    size: 12,
+  }));
+  await page.route("**/api/gallery?*", (route) =>
+    route.fulfill({ json: { items, page: 1, pages: 1, total: 2 } }),
+  );
+  await page.route("**/api/media?*", (route) => {
+    const first =
+      new URL(route.request().url()).searchParams.get("path") === items[0].path;
+    return route.fulfill({
+      json: {
+        item: items[first ? 0 : 1],
+        previous: first ? undefined : items[0].viewerUrl,
+        next: first ? items[1].viewerUrl : undefined,
+        position: first ? 1 : 2,
+        total: 2,
+        galleryUrl: "/?path=%2F",
+      },
+    });
+  });
+  await page.route("**/fs/*.go", (route) =>
+    route.fulfill({
+      contentType: "text/plain",
+      body: "package main\n// Source preview",
+    }),
+  );
+  await page.goto("/?path=%2F");
+  await page.getByRole("link", { name: "Open main.go", exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "Media viewer" });
+  const preview = viewer.getByRole("region", {
+    name: "Source code for main.go",
+  });
+  await expect(preview.locator(".hljs-keyword")).toHaveText("package");
+  await expect(preview.locator(".source-gutter")).toHaveText("1\n2");
+  const download = viewer.getByRole("link", { name: "Download", exact: true });
+  await expect(download).toHaveAttribute("download", "");
+  await expect(download).toHaveAttribute("href", "/fs/main.go");
+  await viewer.getByRole("button", { name: "Next item" }).click();
+  await expect(
+    viewer.getByRole("region", { name: "Source code for next.go" }),
+  ).toBeVisible();
+  await viewer.getByRole("button", { name: "Previous item" }).click();
+  await expect(preview).toBeVisible();
+  await viewer.getByRole("button", { name: /Close/ }).click();
+  await expect(
+    page.getByRole("link", { name: "Open main.go", exact: true }),
+  ).toBeVisible();
+});
+
 for (const theme of ["light", "dark"]) {
   test(`file fallback tiles in ${theme} theme`, async ({ page }, testInfo) => {
     const files = [

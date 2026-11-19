@@ -18,6 +18,39 @@ import (
 	"github.com/wsand02/heheserver/internal/fs"
 )
 
+func TestSourcePreviewMetadata(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"main.GO", "next.go", "note.txt", "photo.png"} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hfs := testHFS(t, root)
+	cfg := &config.Config{Split: 10}
+	w := httptest.NewRecorder()
+	GalleryAPI(w, httptest.NewRequest("GET", "/api/gallery?type=other", nil), "/", hfs, cfg)
+	var gallery galleryResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &gallery); err != nil || w.Code != 200 {
+		t.Fatalf("gallery response %d: %s", w.Code, w.Body)
+	}
+	if len(gallery.Items) != 3 || gallery.Items[0].Name != "main.GO" ||
+		gallery.Items[0].Type != "other" || gallery.Items[0].SourceLanguage != "go" ||
+		gallery.Items[2].Name != "note.txt" || gallery.Items[2].SourceLanguage != "" {
+		t.Fatalf("unexpected gallery items: %+v", gallery.Items)
+	}
+	w = httptest.NewRecorder()
+	MediaAPI(w, httptest.NewRequest("GET", "/api/media?path=/main.GO&type=other", nil), "/main.GO", hfs, cfg)
+	var media mediaResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &media); err != nil || w.Code != 200 {
+		t.Fatalf("media response %d: %s", w.Code, w.Body)
+	}
+	if media.Item.SourceLanguage != "go" || media.Item.Type != "other" ||
+		media.Item.URL != "/fs/main.GO" || media.Total != 2 || media.Position != 1 ||
+		media.Next != "/post/?path=%2Fnext.go&type=other" {
+		t.Fatalf("unexpected media response: %+v", media)
+	}
+}
+
 func TestDirectoryPreviews(t *testing.T) {
 	root := t.TempDir()
 	for _, dir := range []string{"album", "album/nested", "empty"} {
