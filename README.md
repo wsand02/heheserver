@@ -81,6 +81,19 @@ heheserver [options] [path]
 
 For example: `heheserver -g -r -vs -tb 1 ./media`
 
+## Optional HTTPS
+
+Run `heheserver --https ./media` to serve HTTPS on the selected port.
+HTTP remains the default. Each launch creates a new self-signed certificate
+for localhost, loopback IPs and the advertised LAN address. The certificate
+and private key stay in memory. No certificate or key files are written.
+
+The default lifetime is 24 hours. Use `--https-ttl=30m` or `--https-ttl=2h`
+to change it (minimum 1 second). The first new handshake after expiry
+generates a fresh pair. Expiry does not stop the server or end active transfers.
+Browsers can show a trust warning at startup and after renewal. HTTPS does
+not add access control. Share only on trusted networks.
+
 ## Startup output
 
 On launch heheserver prints its version and the URLs it's reachable at — a `localhost` link
@@ -113,8 +126,10 @@ entire directory before pagination. Results use deterministic filename ordering.
 
 Click an image, video, or audio tile to open the viewer. Previous/next controls and keyboard
 arrows move through matching media in the same directory, including items on other pages.
-On touchscreens, swipe left or right across a preview to browse. Vertical scrolling and
-pinch zoom remain available; swipes on video and audio controls do not change items.
+On touchscreens, swipe left or right across a preview to browse. In the mobile image
+and video viewer, tap the preview to show or hide controls and swipe down to close.
+Use Details to see file information and download links. Pinch zoom and playback
+controls remain available.
 Escape, Close, or browser Back returns to the gallery without losing loaded tiles or scroll
 position. Direct `/post/?path=...` links open a standalone viewer. Playback never starts
 automatically, and leaving an item releases its media resources.

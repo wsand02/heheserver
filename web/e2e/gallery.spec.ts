@@ -359,7 +359,7 @@ test("reloading an infinite-scroll modal can load earlier pages", async ({
   ).toBeVisible();
 });
 
-test("modal keyboard focus and realtime search", async ({ page }) => {
+test("modal keyboard focus and realtime search", async ({ page, isMobile }) => {
   await page.goto("/?path=%2F");
   const search = page.getByPlaceholder("Find a filename");
   await search.fill("Image");
@@ -370,10 +370,55 @@ test("modal keyboard focus and realtime search", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Image 1" })).toBeVisible();
   await expect(page.getByRole("dialog")).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(page.getByRole("link", { name: "Open original" })).toBeFocused();
+  await expect(
+    isMobile
+      ? page.getByRole("button", { name: "Details", exact: true })
+      : page.getByRole("link", { name: "Open original" }),
+  ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "✕ Close" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(tile).toBeFocused();
 });
 
+test("mobile viewer toggles controls, expands details and handles gestures", async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.skip(!isMobile, "Touch layout");
+  await page.goto("/?path=%2F");
+  await page.getByRole("link", { name: "Open Image 1", exact: true }).tap();
+  const stage = page.locator(".stage");
+  await expect(page.locator(".full-image")).toBeVisible();
+  await stage.tap();
+  await expect(page.locator(".viewer-toolbar")).toBeHidden();
+  await stage.tap();
+  await page.getByRole("button", { name: "Details", exact: true }).tap();
+  await expect(
+    page.getByRole("link", { name: "Download", exact: true }),
+  ).toBeVisible();
+  expect(
+    (await page.locator(".media-details h2").boundingBox())!.width,
+  ).toBeGreaterThan(170);
+  await page.screenshot({ path: testInfo.outputPath("details.png") });
+  await page.getByRole("button", { name: "Hide details" }).tap();
+  const swipe = async (x: number, y: number) => {
+    const start = { identifier: 1, clientX: 240, clientY: 180 };
+    const end = { ...start, clientX: x, clientY: y };
+    await stage.dispatchEvent("touchstart", { touches: [start] });
+    await stage.dispatchEvent("touchmove", { touches: [end] });
+    await stage.dispatchEvent("touchend", {
+      touches: [],
+      changedTouches: [end],
+    });
+  };
+  await swipe(80, 185);
+  await expect(page.getByRole("heading", { name: "Image 2" })).toBeVisible();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(stage).toHaveCSS("height", "390px");
+  await swipe(240, 320);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Open Image 1", exact: true }),
+  ).toBeFocused();
+});

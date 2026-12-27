@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { Item } from "../api";
 
+export const mobileViewer =
+  "(max-width: 700px), (pointer: coarse) and (max-height: 600px)";
+
 type FullscreenVideo = HTMLVideoElement & {
   webkitEnterFullscreen?: () => void;
   webkitExitFullscreen?: () => void;
@@ -275,7 +278,12 @@ function ZoomPreview({ item }: { item: Item }) {
         className={`image-viewport${view.scale > 1 ? " is-zoomed" : ""}${dragging ? " is-dragging" : ""}`}
         onDoubleClick={reset}
         onClick={() => {
-          if (isVideo && dragDistance.current < 5) togglePlayback();
+          if (
+            isVideo &&
+            dragDistance.current < 5 &&
+            (fullscreen || !matchMedia(mobileViewer).matches)
+          )
+            togglePlayback();
         }}
         onPointerDown={(event) => {
           dragDistance.current = 0;

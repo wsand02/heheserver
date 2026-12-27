@@ -70,7 +70,9 @@ input[type="checkbox"] {
 .app {
   max-width: 1500px;
   margin: auto;
-  padding: 24px;
+  padding: max(24px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
 }
 .site-header,
 .viewer-toolbar,
@@ -692,7 +694,10 @@ html[data-theme="dark"] .source-preview {
 }
 @media (max-width: 600px) {
   .app {
-    padding: 16px;
+    padding: max(16px, env(safe-area-inset-top))
+      max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
   }
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -738,5 +743,150 @@ html[data-theme="dark"] .source-preview {
   }
   .site-header span {
     display: none;
+  }
+}
+
+.details-toggle {
+  display: none;
+}
+@media (max-width: 700px), (pointer: coarse) and (max-height: 600px) {
+  .viewer-backdrop:has(.viewer[data-immersive="true"]),
+  .standalone:has(.viewer[data-immersive="true"]) {
+    padding: 0;
+  }
+  .viewer[data-immersive="true"] {
+    --surface: #171b22;
+    --accent: #9adfd5;
+    --muted: #bbc6cf;
+    --line: #ffffff36;
+    color-scheme: dark;
+    background: #080a0d;
+    color: white;
+    position: relative;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: none;
+    border-radius: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    --top: max(10px, env(safe-area-inset-top));
+    --bottom: max(10px, env(safe-area-inset-bottom));
+    --side: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+    .stage {
+      height: 100%;
+      padding: 0;
+      touch-action: pinch-zoom;
+    }
+    .stage:has([data-zoomed="true"]) {
+      touch-action: none;
+    }
+    .viewer-toolbar {
+      font-variant-numeric: tabular-nums;
+    }
+    .viewer-toolbar span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .viewer-hint {
+      display: none;
+    }
+    .viewer-toolbar,
+    .media-details {
+      position: absolute;
+      inset: 0 0 auto;
+      z-index: 2;
+      background: linear-gradient(#05070ad9, transparent);
+      padding: var(--top) var(--side) 20px;
+      gap: 6px;
+      font-size: 0.875rem;
+    }
+    button {
+      min-width: 44px;
+      background: #1a222bed;
+      color: white;
+      border-radius: 22px;
+      padding-inline: 12px;
+    }
+    .image-zoom {
+      top: calc(var(--top) + 52px);
+      right: var(--side);
+    }
+    .image-zoom button {
+      font-size: 0.8rem;
+    }
+    .media-details {
+      inset: auto 0 0;
+      padding: 22px var(--side) var(--bottom);
+      background: linear-gradient(transparent, #05070ae8);
+      max-height: 60dvh;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    .media-details > div {
+      flex: 1;
+    }
+    h2 {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin: 0;
+      font-size: 0.95rem;
+    }
+    .details-toggle {
+      display: block;
+    }
+    &[data-details="false"] .media-details :is(small, a) {
+      display: none;
+    }
+    &[data-details="true"] .media-details {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      .details-toggle {
+        grid-area: 1/2;
+        justify-self: end;
+      }
+      > div {
+        grid-area: 1/1/2/3;
+        padding-right: 112px;
+      }
+      background: var(--surface);
+      border-radius: 20px 20px 0 0;
+      padding-top: 16px;
+    }
+    &[data-details="true"] h2 {
+      white-space: normal;
+      margin-bottom: 6px;
+    }
+    &[data-details="true"] .media-details a {
+      font-size: 0.875rem;
+      text-align: center;
+      background: #ffffff0d;
+      border-radius: 12px;
+    }
+    .video-preview:not(:fullscreen) {
+      padding-bottom: calc(52px + var(--bottom));
+    }
+    .video-controls {
+      padding-inline: var(--side);
+    }
+    .video-controls button {
+      padding-inline: 6px;
+    }
+    &:has(.video-preview) .media-details {
+      padding-top: 6px;
+    }
+    &[data-controls="false"] {
+      .viewer-toolbar,
+      .media-details,
+      .image-zoom,
+      .video-preview:not(:fullscreen) .video-controls {
+        display: none;
+      }
+      .video-preview {
+        padding-bottom: 0;
+      }
+    }
   }
 }
