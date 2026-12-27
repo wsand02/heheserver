@@ -3,7 +3,10 @@ package config
 import (
 	"flag"
 	"fmt"
+	"net"
 	"os"
+	"strconv"
+	"time"
 
 	"github.com/wsand02/heheserver/internal/thumbgen"
 	"github.com/wsand02/heheserver/internal/utils"
@@ -32,6 +35,8 @@ const (
 )
 
 type Config struct {
+	HTTPS             bool
+	HTTPSTTL          time.Duration
 	Port              int
 	Host              string
 	Gallery           bool
@@ -74,6 +79,9 @@ func NewConfig(port, split int, gallery, resize, noInfiniteScroll bool, director
 }
 
 func (c *Config) GetAddress() string {
+	if net.ParseIP(c.Host) != nil {
+		return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+	}
 	return fmt.Sprintf("%s:%v", c.Host, c.Port)
 }
 
@@ -81,21 +89,27 @@ func (c *Config) GetAddress() string {
 // always a localhost URL, plus a LAN URL unless the server is only bound
 // to a loopback address.
 func (c *Config) GetDisplayURLs() []string {
-	urls := []string{fmt.Sprintf("http://localhost:%d", c.Port)}
+	scheme := "http://"
+	if c.HTTPS {
+		scheme = "https://"
+	}
+	urls := []string{scheme + net.JoinHostPort("localhost", strconv.Itoa(c.Port))}
 	switch c.Host {
 	case "127.0.0.1", "localhost", "::1":
 		return urls
 	case "0.0.0.0", "":
 		if ip, err := utils.GetLocalIP(); err == nil {
-			urls = append(urls, fmt.Sprintf("http://%s:%d", ip, c.Port))
+			urls = append(urls, scheme+net.JoinHostPort(ip, strconv.Itoa(c.Port)))
 		}
 	default:
-		urls = append(urls, fmt.Sprintf("http://%s:%d", c.Host, c.Port))
+		urls = append(urls, scheme+c.GetAddress())
 	}
 	return urls
 }
 
 func ParseFromFlags() (*Config, error) {
+	https := flag.Bool("https", false, "Serve HTTPS with an ephemeral self-signed certificate.")
+	ttl := flag.Duration("https-ttl", 24*time.Hour, "Lifetime of each in-memory HTTPS certificate (minimum 1s).")
 	port := flag.Int("port", defaultPort, portDesc)
 	host := flag.String("host", defaultHost, hostDesc)
 	gallery := flag.Bool("gallery", defaultGalleryFlag, galleryDesc)
@@ -116,6 +130,9 @@ func ParseFromFlags() (*Config, error) {
 	flag.BoolVar(gallery, "g", defaultGalleryFlag, galleryDesc)
 	flag.BoolVar(resize, "r", defaultResizeFlag, resizeDesc)
 	flag.Parse()
+	if *ttl < time.Second {
+		return nil, fmt.Errorf("https-ttl must be at least 1s")
+	}
 	if *thumbWorkers < 1 {
 		return nil, fmt.Errorf("thumb-workers must be greater than 0")
 	}
@@ -128,6 +145,8 @@ func ParseFromFlags() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	cfg.HTTPS = *https
+	cfg.HTTPSTTL = *ttl
 	cfg.VideoSheets = *videoSheets
 	cfg.ThumbWorkers = *thumbWorkers
 	return cfg, nil
