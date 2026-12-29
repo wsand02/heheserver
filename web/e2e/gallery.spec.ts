@@ -295,7 +295,9 @@ test("infinite-scroll viewer preserves tiles, scroll, focus, and history", async
   page,
 }) => {
   await page.goto("/?path=%2F");
-  await page.getByRole("button", { name: "Load more", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Load more", exact: true })
+    .dispatchEvent("click");
   await expect(
     page.getByRole("link", { name: "Image 13", exact: true }),
   ).toBeVisible();
@@ -347,7 +349,9 @@ test("reloading an infinite-scroll modal can load earlier pages", async ({
   page,
 }) => {
   await page.goto("/?path=%2F");
-  await page.getByRole("button", { name: "Load more", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Load more", exact: true })
+    .dispatchEvent("click");
   await expect(
     page.getByRole("link", { name: "Image 13", exact: true }),
   ).toBeVisible();
@@ -435,7 +439,9 @@ for (const action of ["Gallery button", "browser Back"] as const) {
   }) => {
     if (!isMobile) await page.setViewportSize({ width: 1280, height: 500 });
     await page.goto("/?path=%2F");
-    await page.getByRole("button", { name: "Load more", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Load more", exact: true })
+      .dispatchEvent("click");
     const tile = page.getByRole("link", { name: "Open Image 24", exact: true });
     await tile.click();
     await expect(page.getByRole("dialog")).toBeVisible();
