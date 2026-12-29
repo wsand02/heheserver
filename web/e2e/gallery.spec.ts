@@ -532,7 +532,7 @@ test("frosted backdrop stays visible around the desktop viewer", async ({
   await expect(backdrop).toHaveCSS("background-color", "rgba(7, 21, 27, 0.45)");
 });
 
-test("landscape phone video keeps playback controls reachable and frees the screen on tap", async ({
+test("phone video keeps its full frame and reachable controls in portrait and landscape", async ({
   page,
   isMobile,
 }, testInfo) => {
@@ -572,13 +572,20 @@ test("landscape phone video keeps playback controls reachable and frees the scre
   await expect(page.getByRole("slider", { name: "Seek video" })).toBeEnabled();
 
   for (const viewport of [
-    { width: 844, height: 390 },
-    { width: 568, height: 320 },
+    { width: 402, height: 654 },
+    { width: 320, height: 480 },
+    { width: 874, height: 292 },
+    { width: 568, height: 260 },
   ]) {
     await page.setViewportSize(viewport);
     await expect
       .poll(async () => (await picture.boundingBox())!.height)
-      .toBeGreaterThan(viewport.height * 0.65);
+      .toBe(viewport.height);
+    const toolbar = (await page.locator(".viewer-toolbar").boundingBox())!;
+    const zoom = (await page
+      .getByRole("group", { name: "Video zoom" })
+      .boundingBox())!;
+    expect(zoom.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
     const frame = (await picture.boundingBox())!;
     const video = (await picture.locator("video").boundingBox())!;
     expect(video).toEqual(frame);
@@ -588,6 +595,20 @@ test("landscape phone video keeps playback controls reachable and frees the scre
     await expect(
       page.getByRole("button", { name: "Fullscreen" }),
     ).toBeInViewport();
+    if (viewport.width < viewport.height) {
+      const options = page.getByRole("button", { name: "Playback options" });
+      await options.tap();
+      await expect(
+        page.getByRole("combobox", { name: "Playback speed" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Loop video" }),
+      ).toBeVisible();
+      await options.tap();
+      await expect(
+        page.getByRole("combobox", { name: "Playback speed" }),
+      ).toBeHidden();
+    }
   }
 
   await page.getByRole("button", { name: "Play", exact: true }).tap();
@@ -609,7 +630,7 @@ test("landscape phone video keeps playback controls reachable and frees the scre
   await expect(controls).toBeHidden();
   await expect
     .poll(async () => (await picture.boundingBox())!.height)
-    .toBe(320);
+    .toBe(260);
   await picture.tap();
   await expect(controls).toBeVisible();
 });

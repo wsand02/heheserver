@@ -58,6 +58,7 @@ function ZoomPreview({ item }: { item: Item }) {
   const [volume, setVolume] = useState(1);
   const [speed, setSpeed] = useState(1);
   const [loop, setLoop] = useState(false);
+  const [options, setOptions] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const togglePlayback = () => {
     const node = video.current;
@@ -467,29 +468,39 @@ function ZoomPreview({ item }: { item: Item }) {
                 }}
               />
             </div>
-            <select
-              aria-label="Playback speed"
-              title="Playback speed"
-              value={speed}
-              onChange={(event) => {
-                if (video.current)
-                  video.current.playbackRate = Number(event.target.value);
-              }}
-            >
-              {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
-                <option key={rate} value={rate}>
-                  {rate}×
-                </option>
-              ))}
-            </select>
             <button
-              aria-label="Loop video"
-              aria-pressed={loop}
-              title={loop ? "Turn looping off" : "Turn looping on"}
-              onClick={() => setLoop((enabled) => !enabled)}
+              className="video-options-toggle"
+              aria-label="Playback options"
+              aria-expanded={options}
+              onClick={() => setOptions((open) => !open)}
             >
-              Loop
+              ⋯
             </button>
+            <div className="video-options-fields" data-open={options}>
+              <select
+                aria-label="Playback speed"
+                title="Playback speed"
+                value={speed}
+                onChange={(event) => {
+                  if (video.current)
+                    video.current.playbackRate = Number(event.target.value);
+                }}
+              >
+                {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                  <option key={rate} value={rate}>
+                    {rate}×
+                  </option>
+                ))}
+              </select>
+              <button
+                aria-label="Loop video"
+                aria-pressed={loop}
+                title={loop ? "Turn looping off" : "Turn looping on"}
+                onClick={() => setLoop((enabled) => !enabled)}
+              >
+                Loop
+              </button>
+            </div>
             <button
               aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
               title={fullscreen ? "Exit fullscreen" : "Fullscreen"}

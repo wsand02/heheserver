@@ -163,7 +163,7 @@ export function Viewer({
           <div>
             {data?.item.type === "video" && (
               <button
-                className="landscape-details-toggle"
+                className="video-details-toggle"
                 aria-expanded={details}
                 onClick={() => setDetails((open) => !open)}
               >
