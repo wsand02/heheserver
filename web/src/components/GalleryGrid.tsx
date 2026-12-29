@@ -65,6 +65,7 @@ export function GalleryGrid({
         <article className="tile" key={item.path}>
           <a
             className="preview"
+            data-path={item.path}
             aria-label={"Open " + item.name}
             href={item.type === "dir" ? item.url : item.viewerUrl}
             onClick={(e) => {

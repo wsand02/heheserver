@@ -422,3 +422,31 @@ test("mobile viewer toggles controls, expands details and handles gestures", asy
     page.getByRole("link", { name: "Open Image 1", exact: true }),
   ).toBeFocused();
 });
+
+for (const action of ["Gallery button", "browser Back"] as const) {
+  test(`returning with ${action} after reload restores the selected tile`, async ({
+    page,
+    isMobile,
+  }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1280, height: 500 });
+    await page.goto("/?path=%2F");
+    await page
+      .getByRole("link", { name: "Image 12", exact: true })
+      .scrollIntoViewIfNeeded();
+    const tile = page.getByRole("link", { name: "Open Image 24", exact: true });
+    await tile.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Image 24" })).toBeVisible();
+
+    if (action === "Gallery button") {
+      await page.getByRole("button", { name: "← Gallery" }).click();
+    } else {
+      await page.goBack();
+    }
+
+    await expect(page).toHaveURL(/p=2/);
+    await expect(tile).toBeFocused();
+    await expect(tile).toBeInViewport();
+  });
+}

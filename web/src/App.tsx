@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { galleryURL, plainClick } from "./api";
 import { Viewer } from "./Viewer";
 import { SiteHeader } from "./components/SiteHeader";
@@ -33,6 +33,24 @@ export function App() {
   const background = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
+  const reopened = useRef(
+    initial && history.state?.gallery ? location.href : "",
+  );
+  const selectedPath = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (viewer || !selectedPath.current) return;
+    const tile = background.current?.querySelector<HTMLElement>(
+      `.preview[data-path="${CSS.escape(selectedPath.current)}"]`,
+    );
+    if (!tile) return;
+    // Let history traversal restore its scroll position before focusing the tile.
+    const frame = requestAnimationFrame(() => {
+      selectedPath.current = null;
+      tile.focus({ preventScroll: true });
+      tile.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [viewer, items]);
   const [theme, setTheme] = useTheme();
   useEffect(() => {
     function pop() {
@@ -41,8 +59,16 @@ export function App() {
       if (location.pathname === "/post/") {
         setViewer(u);
         setOverlay(Boolean(history.state?.gallery));
-        if (history.state?.gallery) setGalleryRoute(history.state.gallery);
+        if (history.state?.gallery) {
+          setGalleryRoute(history.state.gallery);
+          if (!trigger.current?.isConnected) reopened.current = u;
+        }
       } else {
+        if (reopened.current) {
+          returnToTile(reopened.current, true);
+          return;
+        }
+        selectedPath.current = null;
         setViewer("");
         setOverlay(false);
         setGalleryRoute(u);
@@ -72,14 +98,16 @@ export function App() {
       observer.disconnect();
     };
   }, [data, page, busy, overlay, error]);
-  function visit(u: string, replace = false) {
+  function visit(u: string, replace = false, focusPath: string | null = null) {
+    reopened.current = "";
+    selectedPath.current = focusPath;
     if (replace) history.replaceState(null, "", u);
     else history.pushState(null, "", u);
     setRoute(u);
     setGalleryRoute(u);
     setViewer("");
     setOverlay(false);
-    window.scrollTo(0, 0);
+    if (!focusPath) window.scrollTo(0, 0);
   }
   function open(e: React.MouseEvent<HTMLAnchorElement>, u: string) {
     if (!plainClick(e)) return;
@@ -95,10 +123,15 @@ export function App() {
     history.replaceState(overlay ? { gallery: galleryRoute } : null, "", u);
     setRoute(u);
     setViewer(u);
+    if (reopened.current) reopened.current = u;
+  }
+  function returnToTile(u: string, replace = false) {
+    const path = new URL(u, location.origin).searchParams.get("path");
+    visit(galleryURL(u), replace, path);
   }
   function close() {
     if (overlay) history.back();
-    else visit(galleryURL(viewer));
+    else returnToTile(viewer);
   }
   function filter(form: HTMLFormElement) {
     const params = new URLSearchParams(
@@ -166,4 +199,3 @@ export function App() {
     </>
   );
 }
-
