@@ -19,8 +19,17 @@ export function App() {
   const [galleryRoute, setGalleryRoute] = useState(
     initial ? galleryURL(location.href) : location.pathname + location.search,
   );
-  const { data, items, page, busy, error, loadMore, retryLoad } =
-    useGallery(galleryRoute);
+  const {
+    data,
+    items,
+    first,
+    page,
+    busy,
+    error,
+    loadMore,
+    loadPrevious,
+    retryLoad,
+  } = useGallery(galleryRoute);
   const background = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
@@ -130,6 +139,11 @@ export function App() {
             {error} <button onClick={retryLoad}>Retry</button>
           </p>
         )}
+        {data?.infinite && first > 1 && (
+          <button disabled={busy} onClick={() => void loadPrevious()}>
+            Load earlier
+          </button>
+        )}
         <GalleryGrid items={items} busy={busy} visit={visit} open={open} />
         {!busy && data && !items.length && (
           <p className="empty">No matching files</p>
@@ -152,3 +166,4 @@ export function App() {
     </>
   );
 }
+
