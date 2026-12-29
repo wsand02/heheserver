@@ -90,7 +90,7 @@ export function Viewer({
         );
         const visible = nodes.filter(
           (node) =>
-            getComputedStyle(node).display !== "none" &&
+            node.getClientRects().length > 0 &&
             getComputedStyle(node).visibility !== "hidden",
         );
         const first = visible[0],
@@ -146,6 +146,7 @@ export function Viewer({
       <div
         className="viewer"
         data-immersive={immersive}
+        data-media={data?.item.type}
         data-controls={controls}
         data-details={details}
         role={overlay ? "dialog" : "region"}
@@ -160,6 +161,15 @@ export function Viewer({
             {data?.position ? `${data.position} / ${data.total}` : ""}
           </span>
           <div>
+            {data?.item.type === "video" && (
+              <button
+                className="landscape-details-toggle"
+                aria-expanded={details}
+                onClick={() => setDetails((open) => !open)}
+              >
+                {details ? "Hide details" : "Details"}
+              </button>
+            )}
             <button
               aria-label="Previous item"
               disabled={!data?.previous}

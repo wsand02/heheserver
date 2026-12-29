@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 
 test("opens source previews and navigates between files", async ({ page }) => {
   const items = ["main.go", "next.go"].map((name) => ({
@@ -511,4 +512,98 @@ test("reload loads only the selected page and scroll fetches adjacent pages", as
   expect(requests).toEqual([2, 1, 3]);
   await expect(selected).toHaveCount(1);
   await expect(page).toHaveURL(/q=svg/);
+});
+
+test("frosted backdrop stays visible around the desktop viewer", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Desktop modal");
+  await page.goto("/?path=%2F");
+  await page.getByRole("link", { name: "Open Image 1", exact: true }).click();
+  const backdrop = page.locator(".viewer-backdrop");
+  await expect(backdrop).toHaveCSS("backdrop-filter", /blur\(/);
+  await expect(backdrop).toHaveCSS("background-color", "rgba(7, 21, 27, 0.45)");
+});
+
+test("landscape phone video keeps playback controls reachable and frees the screen on tap", async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.skip(!isMobile, "Touch layout");
+  const format = await page.evaluate(() =>
+    document
+      .createElement("video")
+      .canPlayType('video/mp4; codecs="avc1.64000a"')
+      ? "mp4"
+      : "webm",
+  );
+  const filename = `test-pattern.${format}`;
+  const clip = {
+    name: filename,
+    path: `/${filename}`,
+    type: "video",
+    url: `/fs/${filename}`,
+    viewerUrl: `/post/?path=%2F${filename}`,
+    size: 1024,
+    modified: "2026-01-01",
+  };
+  await page.route("**/api/media?*", (route) =>
+    route.fulfill({
+      json: { item: clip, position: 1, total: 1, galleryUrl: "/?path=%2F" },
+    }),
+  );
+  await page.route(`**${clip.url}`, (route) =>
+    route.fulfill({
+      path: fileURLToPath(new URL(`./fixtures/${filename}`, import.meta.url)),
+      contentType: `video/${format}`,
+    }),
+  );
+  await page.goto(clip.viewerUrl);
+  const player = page.locator(".video-preview");
+  const picture = player.locator(".image-viewport");
+  const controls = page.getByRole("group", { name: "Video playback controls" });
+  await expect(page.getByRole("slider", { name: "Seek video" })).toBeEnabled();
+
+  for (const viewport of [
+    { width: 844, height: 390 },
+    { width: 568, height: 320 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect
+      .poll(async () => (await picture.boundingBox())!.height)
+      .toBeGreaterThan(viewport.height * 0.65);
+    const frame = (await picture.boundingBox())!;
+    const video = (await picture.locator("video").boundingBox())!;
+    expect(video).toEqual(frame);
+    const dock = (await controls.boundingBox())!;
+    expect(dock.y + dock.height).toBeLessThanOrEqual(viewport.height);
+    expect(dock.x + dock.width).toBeLessThanOrEqual(viewport.width);
+    await expect(
+      page.getByRole("button", { name: "Fullscreen" }),
+    ).toBeInViewport();
+  }
+
+  await page.getByRole("button", { name: "Play", exact: true }).tap();
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() => picture.locator("video").evaluate((video) => video.currentTime))
+    .toBeGreaterThan(0.2);
+  await page.getByRole("button", { name: "Pause", exact: true }).tap();
+  await page.getByRole("button", { name: "Details", exact: true }).tap();
+  await expect(
+    page.getByRole("link", { name: "Download", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Hide details" }).tap();
+  await page.screenshot({ path: testInfo.outputPath("landscape-video.png") });
+
+  await picture.tap();
+  await expect(controls).toBeHidden();
+  await expect
+    .poll(async () => (await picture.boundingBox())!.height)
+    .toBe(320);
+  await picture.tap();
+  await expect(controls).toBeVisible();
 });
