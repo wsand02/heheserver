@@ -227,13 +227,18 @@ test.beforeEach(async ({ page }) => {
       json: {
         items: Array.from({ length: 12 }, (_, i) => {
           const n = (page - 1) * 12 + i + 1;
+          const viewer = new URLSearchParams({ path: "/" + n + ".svg" });
+          for (const key of ["type", "q", "ext"]) {
+            for (const value of p.getAll(key)) viewer.append(key, value);
+          }
+          if (page > 1) viewer.set("p", String(page));
           return {
             name: `Image ${n}`,
             path: `/${n}.svg`,
             type: "image",
             url: `/fs/${n}.svg`,
             thumbnail: `/fs/${n}.svg`,
-            viewerUrl: `/post/?path=%2F${n}.svg&p=${page}`,
+            viewerUrl: "/post/?" + viewer,
             size: 100,
             modified: "2026-01-01",
             width: 640,
@@ -331,6 +336,29 @@ test("standalone links and pagination", async ({ page }, testInfo) => {
   ).toBe(true);
 });
 
+test("reloading an infinite-scroll modal can load earlier pages", async ({
+  page,
+}) => {
+  await page.goto("/?path=%2F");
+  await page
+    .getByRole("link", { name: "Image 12", exact: true })
+    .scrollIntoViewIfNeeded();
+  await expect(
+    page.getByRole("link", { name: "Image 13", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Image 13", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "← Gallery" }).click();
+  await expect(
+    page.getByRole("link", { name: "Image 13", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Load earlier", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "Image 1", exact: true }),
+  ).toBeVisible();
+});
+
 test("modal keyboard focus and realtime search", async ({ page }) => {
   await page.goto("/?path=%2F");
   const search = page.getByPlaceholder("Find a filename");
@@ -348,3 +376,4 @@ test("modal keyboard focus and realtime search", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(tile).toBeFocused();
 });
+
