@@ -257,6 +257,14 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/media?*", async (route) => {
     const p = new URL(route.request().url()).searchParams;
     const n = Number((p.get("path") || "/1.svg").match(/\d+/)?.[0]);
+    function mediaURL(n: number, gallery = false) {
+      const params = new URLSearchParams(p);
+      params.set("path", gallery ? "/" : `/${n}.svg`);
+      const number = Math.ceil(n / 12);
+      if (number === 1) params.delete("p");
+      else params.set("p", String(number));
+      return (gallery ? "/?" : "/post/?") + params;
+    }
     await route.fulfill({
       json: {
         item: {
@@ -269,9 +277,9 @@ test.beforeEach(async ({ page }) => {
         },
         position: n,
         total: 36,
-        previous: n > 1 ? `/post/?path=%2F${n - 1}.svg` : "",
-        next: n < 36 ? `/post/?path=%2F${n + 1}.svg` : "",
-        galleryUrl: "/?path=%2F",
+        previous: n > 1 ? mediaURL(n - 1) : "",
+        next: n < 36 ? mediaURL(n + 1) : "",
+        galleryUrl: mediaURL(n, true),
       },
     });
   });
@@ -286,9 +294,7 @@ test("infinite-scroll viewer preserves tiles, scroll, focus, and history", async
   page,
 }) => {
   await page.goto("/?path=%2F");
-  await page
-    .getByRole("link", { name: "Image 12", exact: true })
-    .scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Load more", exact: true }).click();
   await expect(
     page.getByRole("link", { name: "Image 13", exact: true }),
   ).toBeVisible();
@@ -340,9 +346,7 @@ test("reloading an infinite-scroll modal can load earlier pages", async ({
   page,
 }) => {
   await page.goto("/?path=%2F");
-  await page
-    .getByRole("link", { name: "Image 12", exact: true })
-    .scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Load more", exact: true }).click();
   await expect(
     page.getByRole("link", { name: "Image 13", exact: true }),
   ).toBeVisible();
@@ -430,9 +434,7 @@ for (const action of ["Gallery button", "browser Back"] as const) {
   }) => {
     if (!isMobile) await page.setViewportSize({ width: 1280, height: 500 });
     await page.goto("/?path=%2F");
-    await page
-      .getByRole("link", { name: "Image 12", exact: true })
-      .scrollIntoViewIfNeeded();
+    await page.getByRole("button", { name: "Load more", exact: true }).click();
     const tile = page.getByRole("link", { name: "Open Image 24", exact: true });
     await tile.click();
     await expect(page.getByRole("dialog")).toBeVisible();
@@ -450,3 +452,63 @@ for (const action of ["Gallery button", "browser Back"] as const) {
     await expect(tile).toBeInViewport();
   });
 }
+
+test("reload loads only the selected page and scroll fetches adjacent pages", async ({
+  page,
+  isMobile,
+}) => {
+  if (!isMobile) await page.setViewportSize({ width: 1280, height: 500 });
+  const requests: number[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/gallery")
+      requests.push(Number(url.searchParams.get("p") || 1));
+  });
+  const earlierRequested = Promise.withResolvers<void>();
+  const releaseEarlier = Promise.withResolvers<void>();
+  await page.route("**/api/gallery?*", async (route) => {
+    if (
+      !new URL(route.request().url()).searchParams.has("p") ||
+      new URL(route.request().url()).searchParams.get("p") === "1"
+    ) {
+      earlierRequested.resolve();
+      await releaseEarlier.promise;
+    }
+    await route.fallback();
+  });
+
+  await page.goto("/post/?path=%2F24.svg&p=2&q=svg");
+  await page.waitForLoadState("networkidle");
+  requests.length = 0;
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Image 24" })).toBeVisible();
+  await page.getByRole("button", { name: "← Gallery" }).click();
+  const selected = page.getByRole("link", {
+    name: "Open Image 24",
+    exact: true,
+  });
+  await expect(selected).toBeFocused();
+  await page.waitForLoadState("networkidle");
+  expect(requests).toEqual([2]);
+
+  await page.evaluate(() => scrollTo(0, 0));
+  await earlierRequested.promise;
+  const anchor = page.getByRole("link", { name: "Open Image 13", exact: true });
+  const previousY = (await anchor.boundingBox())!.y;
+  releaseEarlier.resolve();
+  const firstTile = page.getByRole("link", {
+    name: "Open Image 1",
+    exact: true,
+  });
+  await expect(firstTile).toHaveCount(1);
+  expect(Math.abs((await anchor.boundingBox())!.y - previousY)).toBeLessThan(5);
+  expect(requests).toEqual([2, 1]);
+
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await expect(
+    page.getByRole("link", { name: "Open Image 25", exact: true }),
+  ).toHaveCount(1);
+  expect(requests).toEqual([2, 1, 3]);
+  await expect(selected).toHaveCount(1);
+  await expect(page).toHaveURL(/q=svg/);
+});

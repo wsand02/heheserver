@@ -9,11 +9,13 @@ export function Viewer({
   overlay,
   close,
   navigate,
+  onResolve,
 }: {
   url: string;
   overlay: boolean;
   close: () => void;
   navigate: (u: string) => void;
+  onResolve?: (url: string, galleryURL: string) => void;
 }) {
   const [data, setData] = useState<Media>();
   const [error, setError] = useState("");
@@ -36,13 +38,16 @@ export function Viewer({
     setError("");
     getJSON<Media>(apiURL("media", url), abort.signal)
       .then((d) => {
-        if (!abort.signal.aborted) setData(d);
+        if (!abort.signal.aborted) {
+          onResolve?.(url, d.galleryUrl);
+          setData(d);
+        }
       })
       .catch((e) => {
         if (!abort.signal.aborted) setError(e.message);
       });
     return () => abort.abort();
-  }, [url, retry]);
+  }, [url, retry, onResolve]);
   useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement;
     box.current?.focus();

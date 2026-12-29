@@ -28,7 +28,7 @@ function Preview({ item }: { item: Item }) {
             <DirectoryCell key={src} src={src} />
           ))}
         </span>
-        <span className="folder-badge">▰ Folder</span>
+        <span className="folder-badge">Folder</span>
       </>
     );
   }
@@ -79,7 +79,7 @@ export function GalleryGrid({
           >
             <Preview key={item.thumbnail} item={item} />
           </a>
-          <div className="tile-details">
+          <div className="tile-details" title={item.name}>
             <a
               href={item.type === "dir" ? item.url : item.viewerUrl}
               onClick={(e) => {
@@ -100,7 +100,19 @@ export function GalleryGrid({
                 href={item.url}
                 download
               >
-                ↓
+                <svg
+                  width="18"
+                  height="18"
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+                </svg>
               </a>
             )}
           </div>

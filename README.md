@@ -136,7 +136,9 @@ automatically, and leaving an item releases its media resources.
 Video previews use the generated thumbnail (or contact sheet with `-vs`) as their
 poster before playback, including in the detail viewer.
 
-Directories load more items as you scroll. Use `-no-infinite-scroll` for explicit pagination;
+After refreshing a viewer, returning to the gallery opens the selected item’s page.
+Scroll toward either end to load adjacent pages, or use **Load earlier** and
+**Load more**. Use `-no-infinite-scroll` for explicit pagination;
 `-s` controls page size. Theme selection supports system, light, and dark appearances.
 
 Supported images: `.jpg`, `.jpeg`, `.png`, `.webp`, `.svg`, `.gif` (including animation); video: `.mov`, `.mp4`, `.m4v`,
