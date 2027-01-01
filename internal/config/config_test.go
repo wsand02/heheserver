@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestVideoSheetsFlag(t *testing.T) {
@@ -178,5 +179,37 @@ func TestGetDisplayURLsExplicitHost(t *testing.T) {
 	want := []string{"http://localhost:8080", "http://192.168.1.5:8080"}
 	if fmt.Sprint(urls) != fmt.Sprint(want) {
 		t.Errorf("GetDisplayURLs() = %v, want %v", urls, want)
+	}
+}
+
+func TestHTTPSFlags(t *testing.T) {
+	oldFlags, oldArgs := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine, os.Args = oldFlags, oldArgs })
+	for _, tc := range []struct {
+		args  []string
+		ttl   time.Duration
+		https bool
+	}{
+		{nil, 24 * time.Hour, false},
+		{[]string{"--https"}, 24 * time.Hour, true},
+		{[]string{"--https", "--https-ttl=30m"}, 30 * time.Minute, true},
+		{[]string{"--https", "--https-ttl=0"}, 0, true},
+		{[]string{"--https", "--https-ttl=-1s"}, 0, true},
+	} {
+		flag.CommandLine = flag.NewFlagSet("test", flag.ContinueOnError)
+		os.Args = append([]string{"heheserver", "-h", "192.168.1.5"}, tc.args...)
+		c, err := ParseFromFlags()
+		if tc.ttl == 0 {
+			if err == nil {
+				t.Fatal("invalid lifetime accepted")
+			}
+			continue
+		}
+		if err != nil || c.HTTPS != tc.https || c.HTTPSTTL != tc.ttl {
+			t.Fatalf("%v: %+v %v", tc.args, c, err)
+		}
+		if tc.https && c.GetDisplayURLs()[1] != "https://192.168.1.5:3400" {
+			t.Fatal(c.GetDisplayURLs())
+		}
 	}
 }

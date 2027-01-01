@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/wsand02/heheserver/internal/cache"
 	"github.com/wsand02/heheserver/internal/config"
@@ -105,8 +106,17 @@ func NewServer(cfg *config.Config) *Server {
 func (s *Server) Start() error {
 	addr := s.config.GetAddress()
 	fmt.Printf("Serving %v\n", s.config.Directory)
-	for _, url := range s.config.GetDisplayURLs() {
+	urls := s.config.GetDisplayURLs()
+	for _, url := range urls {
 		fmt.Printf("  %s\n", url)
+	}
+	if s.config.HTTPS {
+		tc, err := ephemeralTLS(urls, s.config.HTTPSTTL, time.Now)
+		if err != nil {
+			return fmt.Errorf("HTTPS setup: %w", err)
+		}
+		srv := &http.Server{Addr: addr, Handler: s.mux, TLSConfig: tc}
+		return srv.ListenAndServeTLS("", "")
 	}
 	return http.ListenAndServe(addr, s.mux)
 }
