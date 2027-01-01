@@ -262,26 +262,32 @@ func MediaAPI(w http.ResponseWriter, r *http.Request, ctx string, hfs *fs.HeheFS
 		return
 	}
 	current := models.GalleryItem{Filename: stat.Name(), Path: strings.TrimSuffix(dir, "/") + "/", Size: stat.Size(), ModTime: stat.ModTime()}
-	out := mediaResponse{Item: serializeItem(current, cfg, r, page), GalleryURL: contextURL("/", strings.TrimSuffix(dir, "/")+"/", r, page)}
-	media := []models.GalleryItem{}
-	index := -1
-	for _, it := range items {
-		if !it.IsDir && (it.IsImage() || it.IsVideo() || it.IsAudio() || it.IsPDF() || it.SourceLanguage() != "") {
-			if it.Filename == current.Filename {
-				index = len(media)
+	// Viewer navigation skips non-media files. Page numbers must still
+	// use positions in the complete filtered gallery, including directories.
+	var out mediaResponse
+	previous := -1
+	for i, it := range items {
+		itemPage := i/cfg.Split + 1
+		if it.Filename == current.Filename {
+			page = itemPage
+		}
+		if it.IsDir || !(it.IsImage() || it.IsVideo() || it.IsAudio() || it.IsPDF() || it.SourceLanguage() != "") {
+			continue
+		}
+		out.Total++
+		if it.Filename == current.Filename {
+			out.Position = out.Total
+			if previous >= 0 {
+				prev := items[previous]
+				out.Previous = contextURL("/post/", prev.Path+prev.Filename, r, previous/cfg.Split+1)
 			}
-			media = append(media, it)
+		} else if out.Position == 0 {
+			previous = i
+		} else if out.Next == "" {
+			out.Next = contextURL("/post/", it.Path+it.Filename, r, itemPage)
 		}
 	}
-	out.Total = len(media)
-	if index >= 0 {
-		out.Position = index + 1
-		if index > 0 {
-			out.Previous = contextURL("/post/", media[index-1].Path+media[index-1].Filename, r, page)
-		}
-		if index+1 < len(media) {
-			out.Next = contextURL("/post/", media[index+1].Path+media[index+1].Filename, r, page)
-		}
-	}
+	out.Item = serializeItem(current, cfg, r, page)
+	out.GalleryURL = contextURL("/", strings.TrimSuffix(dir, "/")+"/", r, page)
 	jsonReply(w, 200, out)
 }

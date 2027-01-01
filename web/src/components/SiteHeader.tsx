@@ -21,7 +21,22 @@ export function SiteHeader({
           }
         }}
       >
-        heheserver <span>gallery</span>
+        <svg
+          aria-hidden="true"
+          width="32"
+          height="32"
+          viewBox="0 0 32 32"
+          fill="none"
+        >
+          <rect width="32" height="32" rx="9" fill="var(--accent)" />
+          <path
+            d="M8 22V9m0 8 4-4a2 2 0 0 1 3 2v7m3 0V9m0 8 4-4a2 2 0 0 1 3 2v7"
+            stroke="var(--surface)"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+        </svg>
+        heheserver <span>Gallery</span>
       </a>
       <select
         aria-label="Theme"

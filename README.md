@@ -126,15 +126,19 @@ entire directory before pagination. Results use deterministic filename ordering.
 
 Click an image, video, or audio tile to open the viewer. Previous/next controls and keyboard
 arrows move through matching media in the same directory, including items on other pages.
-On touchscreens, swipe left or right across a preview to browse. Vertical scrolling and
-pinch zoom remain available; swipes on video and audio controls do not change items.
+On touchscreens, swipe left or right across a preview to browse. In the mobile image
+and video viewer, tap the preview to show or hide controls and swipe down to close.
+Use Details to see file information and download links. Pinch zoom and playback
+controls remain available.
 Escape, Close, or browser Back returns to the gallery without losing loaded tiles or scroll
 position. Direct `/post/?path=...` links open a standalone viewer. Playback never starts
 automatically, and leaving an item releases its media resources.
 Video previews use the generated thumbnail (or contact sheet with `-vs`) as their
 poster before playback, including in the detail viewer.
 
-Directories load more items as you scroll. Use `-no-infinite-scroll` for explicit pagination;
+After refreshing a viewer, returning to the gallery opens the selected item’s page.
+Scroll toward either end to load adjacent pages, or use **Load earlier** and
+**Load more**. Use `-no-infinite-scroll` for explicit pagination;
 `-s` controls page size. Theme selection supports system, light, and dark appearances.
 
 Supported images: `.jpg`, `.jpeg`, `.png`, `.webp`, `.svg`, `.gif` (including animation); video: `.mov`, `.mp4`, `.m4v`,

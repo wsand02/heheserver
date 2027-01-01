@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { Item } from "../api";
 
+export const mobileViewer =
+  "(max-width: 700px), (pointer: coarse) and (max-height: 600px)";
+
 type FullscreenVideo = HTMLVideoElement & {
   webkitEnterFullscreen?: () => void;
   webkitExitFullscreen?: () => void;
@@ -55,6 +58,7 @@ function ZoomPreview({ item }: { item: Item }) {
   const [volume, setVolume] = useState(1);
   const [speed, setSpeed] = useState(1);
   const [loop, setLoop] = useState(false);
+  const [options, setOptions] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const togglePlayback = () => {
     const node = video.current;
@@ -275,7 +279,12 @@ function ZoomPreview({ item }: { item: Item }) {
         className={`image-viewport${view.scale > 1 ? " is-zoomed" : ""}${dragging ? " is-dragging" : ""}`}
         onDoubleClick={reset}
         onClick={() => {
-          if (isVideo && dragDistance.current < 5) togglePlayback();
+          if (
+            isVideo &&
+            dragDistance.current < 5 &&
+            (fullscreen || !matchMedia(mobileViewer).matches)
+          )
+            togglePlayback();
         }}
         onPointerDown={(event) => {
           dragDistance.current = 0;
@@ -459,29 +468,39 @@ function ZoomPreview({ item }: { item: Item }) {
                 }}
               />
             </div>
-            <select
-              aria-label="Playback speed"
-              title="Playback speed"
-              value={speed}
-              onChange={(event) => {
-                if (video.current)
-                  video.current.playbackRate = Number(event.target.value);
-              }}
-            >
-              {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
-                <option key={rate} value={rate}>
-                  {rate}×
-                </option>
-              ))}
-            </select>
             <button
-              aria-label="Loop video"
-              aria-pressed={loop}
-              title={loop ? "Turn looping off" : "Turn looping on"}
-              onClick={() => setLoop((enabled) => !enabled)}
+              className="video-options-toggle"
+              aria-label="Playback options"
+              aria-expanded={options}
+              onClick={() => setOptions((open) => !open)}
             >
-              Loop
+              ⋯
             </button>
+            <div className="video-options-fields" data-open={options}>
+              <select
+                aria-label="Playback speed"
+                title="Playback speed"
+                value={speed}
+                onChange={(event) => {
+                  if (video.current)
+                    video.current.playbackRate = Number(event.target.value);
+                }}
+              >
+                {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                  <option key={rate} value={rate}>
+                    {rate}×
+                  </option>
+                ))}
+              </select>
+              <button
+                aria-label="Loop video"
+                aria-pressed={loop}
+                title={loop ? "Turn looping off" : "Turn looping on"}
+                onClick={() => setLoop((enabled) => !enabled)}
+              >
+                Loop
+              </button>
+            </div>
             <button
               aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
               title={fullscreen ? "Exit fullscreen" : "Fullscreen"}

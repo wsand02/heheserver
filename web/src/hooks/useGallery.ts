@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiURL, getJSON, type Gallery, type Item } from "../api";
 
-export function useGallery(galleryRoute: string) {
+export function useGallery(galleryRoute: string, beforePrepend: () => void) {
   const [data, setData] = useState<Gallery>();
   const [items, setItems] = useState<Item[]>([]);
   const [first, setFirst] = useState(1);
@@ -12,8 +12,10 @@ export function useGallery(galleryRoute: string) {
   const generation = useRef(0);
   const loading = useRef(false);
   const loadedFirst = useRef(0);
+  const retryPrevious = useRef(false);
   const loadedPage = useRef(0);
   useEffect(() => {
+    if (!galleryRoute) return;
     const id = ++generation.current;
     const abort = new AbortController();
     loading.current = true;
@@ -26,8 +28,8 @@ export function useGallery(galleryRoute: string) {
     getJSON<Gallery>(apiURL("gallery", galleryRoute), abort.signal)
       .then((d) => {
         if (id === generation.current && !abort.signal.aborted) {
-          loadedFirst.current = d.page;
           loadedPage.current = d.page;
+          loadedFirst.current = d.page;
           setFirst(d.page);
           setData(d);
           setItems(d.items);
@@ -45,42 +47,15 @@ export function useGallery(galleryRoute: string) {
       });
     return () => abort.abort();
   }, [galleryRoute, retry]);
-  async function loadPrevious() {
-    if (!data || loading.current || first !== loadedFirst.current || first <= 1)
-      return;
-    const id = generation.current;
-    loading.current = true;
-    setBusy(true);
-    setError("");
-    const u = new URL(galleryRoute, location.origin);
-    u.searchParams.set("p", String(first - 1));
-    try {
-      const d = await getJSON<Gallery>(
-        apiURL("gallery", u.href),
-        new AbortController().signal,
-      );
-      if (id === generation.current) {
-        loadedFirst.current = d.page;
-        setItems((old) => [...d.items, ...old]);
-        setFirst(d.page);
-      }
-    } catch (e) {
-      if (id === generation.current) setError((e as Error).message);
-    } finally {
-      if (id === generation.current) {
-        loading.current = false;
-        setBusy(false);
-      }
-    }
-  }
-  async function loadMore() {
+  async function loadMore(previous = false) {
     // A queued observer callback can still capture the previous render's page
     // after a response finishes but before React commits the new page state.
     if (
       !data ||
       loading.current ||
       page !== loadedPage.current ||
-      page >= data.pages
+      first !== loadedFirst.current ||
+      (previous ? first <= 1 : page >= data.pages)
     )
       return;
     const id = generation.current;
@@ -88,19 +63,29 @@ export function useGallery(galleryRoute: string) {
     setBusy(true);
     setError("");
     const u = new URL(galleryRoute, location.origin);
-    u.searchParams.set("p", String(page + 1));
+    u.searchParams.set("p", String(previous ? first - 1 : page + 1));
     try {
       const d = await getJSON<Gallery>(
         apiURL("gallery", u.href),
         new AbortController().signal,
       );
       if (id === generation.current) {
-        loadedPage.current = d.page;
-        setItems((old) => [...old, ...d.items]);
-        setPage(d.page);
+        if (previous) {
+          beforePrepend();
+          loadedFirst.current = d.page;
+          setFirst(d.page);
+          setItems((old) => [...d.items, ...old]);
+        } else {
+          loadedPage.current = d.page;
+          setItems((old) => [...old, ...d.items]);
+          setPage(d.page);
+        }
       }
     } catch (e) {
-      if (id === generation.current) setError((e as Error).message);
+      if (id === generation.current) {
+        retryPrevious.current = previous;
+        setError((e as Error).message);
+      }
     } finally {
       if (id === generation.current) {
         loading.current = false;
@@ -109,19 +94,8 @@ export function useGallery(galleryRoute: string) {
     }
   }
   function retryLoad() {
-    if (data) void loadMore();
+    if (data) void loadMore(retryPrevious.current);
     else setRetry((n) => n + 1);
   }
-  return {
-    data,
-    items,
-    first,
-    page,
-    busy,
-    error,
-    loadMore,
-    loadPrevious,
-    retryLoad,
-  };
+  return { data, items, first, page, busy, error, loadMore, retryLoad };
 }
-

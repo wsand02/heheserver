@@ -207,20 +207,7 @@ describe("directory previews", () => {
   });
 });
 describe("routing", () => {
-  it("ignores queued callbacks from an old infinite-scroll observer", async () => {
-    const callbacks: Array<() => void> = [];
-    vi.stubGlobal(
-      "IntersectionObserver",
-      class {
-        constructor(
-          callback: (entries: Array<{ isIntersecting: boolean }>) => void,
-        ) {
-          callbacks.push(() => callback([{ isIntersecting: true }]));
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
+  it("loads the next page only once for repeated wheel events", async () => {
     const second = { ...item, name: "second.png", path: "/second.png" };
     const fetcher = vi.fn((url: string) =>
       response(
@@ -232,16 +219,14 @@ describe("routing", () => {
     vi.stubGlobal("fetch", fetcher);
     render(<App />);
     await screen.findByRole("link", { name: "photo.png" });
-    const queued = callbacks[0];
     await act(async () => {
-      queued();
-      // Deliver another notification after the request settles, while React
-      // is still batching the page update inside this act scope.
+      fireEvent.wheel(window, { deltaY: 100 });
+      // A second gesture can arrive before React commits the page update.
       for (let i = 0; i < 10; i++) await Promise.resolve();
-      queued();
+      fireEvent.wheel(window, { deltaY: 100 });
     });
     await screen.findByRole("link", { name: "second.png" });
-    await act(async () => queued());
+    fireEvent.wheel(window, { deltaY: 100 });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(screen.getAllByRole("link", { name: "second.png" })).toHaveLength(1);
   });

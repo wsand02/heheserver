@@ -286,6 +286,10 @@ func TestGalleryAndMediaAPI(t *testing.T) {
 	if m.Position != 2 || m.Total != 2 || m.Previous == "" || m.Next != "" {
 		t.Fatalf("unexpected media: %+v", m)
 	}
+	prev, _ := url.Parse(m.Previous)
+	if prev.Query().Has("p") || prev.Query().Get("type") != "image" {
+		t.Fatalf("previous image should return to filtered page one: %s", prev)
+	}
 	back, _ := url.Parse(m.GalleryURL)
 	if back.Query().Get("type") != "image" || back.Query().Get("p") != "2" {
 		t.Fatal(back)

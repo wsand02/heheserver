@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { apiURL, getJSON, type Media } from "./api";
-import { Player } from "./components/Player";
+import { Player, mobileViewer } from "./components/Player";
 
 const SourcePreview = React.lazy(() => import("./components/SourcePreview"));
 
@@ -9,15 +9,20 @@ export function Viewer({
   overlay,
   close,
   navigate,
+  onResolve,
 }: {
   url: string;
   overlay: boolean;
   close: () => void;
   navigate: (u: string) => void;
+  onResolve?: (url: string, galleryURL: string) => void;
 }) {
   const [data, setData] = useState<Media>();
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [controls, setControls] = useState(true);
+  const [details, setDetails] = useState(false);
+  const immersive = data?.item.type === "image" || data?.item.type === "video";
   const box = useRef<HTMLDivElement>(null);
   const swipe = useRef<{
     x: number;
@@ -27,18 +32,22 @@ export function Viewer({
   } | null>(null);
   useEffect(() => {
     swipe.current = null;
+    setDetails(false);
     const abort = new AbortController();
     setData(undefined);
     setError("");
     getJSON<Media>(apiURL("media", url), abort.signal)
       .then((d) => {
-        if (!abort.signal.aborted) setData(d);
+        if (!abort.signal.aborted) {
+          onResolve?.(url, d.galleryUrl);
+          setData(d);
+        }
       })
       .catch((e) => {
         if (!abort.signal.aborted) setError(e.message);
       });
     return () => abort.abort();
-  }, [url, retry]);
+  }, [url, retry, onResolve]);
   useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement;
     box.current?.focus();
@@ -51,7 +60,24 @@ export function Viewer({
   }, [overlay]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (
+        e.key === "Tab" &&
+        !controls &&
+        immersive &&
+        matchMedia(mobileViewer).matches
+      ) {
+        e.preventDefault();
+        setControls(true);
+        requestAnimationFrame(() =>
+          box.current?.querySelector("button")?.focus(),
+        );
+        return;
+      }
       if (e.key === "Escape") {
+        if (details) {
+          setDetails(false);
+          return;
+        }
         e.preventDefault();
         close();
         return;
@@ -62,8 +88,13 @@ export function Viewer({
             "a[href],button:not(:disabled),input:not(:disabled),video,audio,.pdf-preview,[data-source-preview]",
           ) || [],
         );
-        const first = nodes[0],
-          last = nodes[nodes.length - 1];
+        const visible = nodes.filter(
+          (node) =>
+            node.getClientRects().length > 0 &&
+            getComputedStyle(node).visibility !== "hidden",
+        );
+        const first = visible[0],
+          last = visible[visible.length - 1];
         if (
           e.shiftKey &&
           (document.activeElement === first ||
@@ -99,7 +130,7 @@ export function Viewer({
     }
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [data, close, navigate, overlay]);
+  }, [data, close, navigate, overlay, controls, details, immersive]);
   const nav = (target?: string) => {
     if (target) navigate(target);
   };
@@ -114,6 +145,10 @@ export function Viewer({
     >
       <div
         className="viewer"
+        data-immersive={immersive}
+        data-media={data?.item.type}
+        data-controls={controls}
+        data-details={details}
         role={overlay ? "dialog" : "region"}
         aria-modal={overlay || undefined}
         aria-label="Media viewer"
@@ -126,6 +161,15 @@ export function Viewer({
             {data?.position ? `${data.position} / ${data.total}` : ""}
           </span>
           <div>
+            {data?.item.type === "video" && (
+              <button
+                className="video-details-toggle"
+                aria-expanded={details}
+                onClick={() => setDetails((open) => !open)}
+              >
+                {details ? "Hide details" : "Details"}
+              </button>
+            )}
             <button
               aria-label="Previous item"
               disabled={!data?.previous}
@@ -144,16 +188,31 @@ export function Viewer({
         </header>
         <div
           className={`stage${sourceLanguage ? " stage-source" : item?.isPdf ? " stage-pdf" : item?.type === "image" ? " stage-image" : ""}`}
+          onClick={(event) => {
+            if (
+              document.fullscreenElement ||
+              !immersive ||
+              !matchMedia(mobileViewer).matches ||
+              (event.target as Element).closest(
+                "a,button,input,select,.video-controls,[data-zoomed=true]",
+              ) ||
+              (window.visualViewport?.scale ?? 1) > 1
+            )
+              return;
+            if (details) setDetails(false);
+            else setControls((show) => !show);
+          }}
           onTouchStart={(event) => {
             swipe.current = null;
             if (
               !data ||
               sourceLanguage ||
               item?.isPdf ||
+              document.fullscreenElement ||
               event.touches.length !== 1 ||
               (window.visualViewport?.scale ?? 1) > 1 ||
               (event.target as Element).closest(
-                'audio,a,button,input,[data-zoomed="true"]',
+                'audio,a,button,input,select,.video-controls,[data-zoomed="true"]',
               )
             )
               return;
@@ -181,7 +240,8 @@ export function Viewer({
             if (
               event.touches.length !== 1 ||
               touch.identifier !== start.id ||
-              Math.abs(touch.clientY - start.y) > 30
+              (Math.abs(touch.clientY - start.y) > 30 &&
+                Math.abs(touch.clientX - start.x) > 30)
             )
               swipe.current = null;
           }}
@@ -204,6 +264,16 @@ export function Viewer({
             if (!touch) return;
             const dx = touch.clientX - start.x;
             const dy = touch.clientY - start.y;
+            if (
+              immersive &&
+              dy > 90 &&
+              dy > Math.abs(dx) * 2 &&
+              matchMedia(mobileViewer).matches
+            ) {
+              if (details) setDetails(false);
+              else close();
+              return;
+            }
             if (
               Math.abs(dx) < 60 ||
               Math.abs(dy) > 30 ||
@@ -248,6 +318,15 @@ export function Viewer({
                 {new Date(data.item.modified).toLocaleString()}
               </small>
             </div>
+            {immersive && (
+              <button
+                className="details-toggle"
+                aria-expanded={details}
+                onClick={() => setDetails((open) => !open)}
+              >
+                {details ? "Hide details" : "Details"}
+              </button>
+            )}
             <a href={data.item.url} download>
               Download
             </a>

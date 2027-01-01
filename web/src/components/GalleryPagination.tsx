@@ -23,7 +23,7 @@ export function GalleryPagination({
           Load more
         </button>
       )}
-      {data && !data.infinite && (
+      {data && data.pages > 1 && !data.infinite && (
         <nav className="pagination" aria-label="Pagination">
           <button
             disabled={page <= 1}

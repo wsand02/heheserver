@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 
 test("opens source previews and navigates between files", async ({ page }) => {
   const items = ["main.go", "next.go"].map((name) => ({
@@ -257,6 +258,14 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/media?*", async (route) => {
     const p = new URL(route.request().url()).searchParams;
     const n = Number((p.get("path") || "/1.svg").match(/\d+/)?.[0]);
+    function mediaURL(n: number, gallery = false) {
+      const params = new URLSearchParams(p);
+      params.set("path", gallery ? "/" : `/${n}.svg`);
+      const number = Math.ceil(n / 12);
+      if (number === 1) params.delete("p");
+      else params.set("p", String(number));
+      return (gallery ? "/?" : "/post/?") + params;
+    }
     await route.fulfill({
       json: {
         item: {
@@ -269,9 +278,9 @@ test.beforeEach(async ({ page }) => {
         },
         position: n,
         total: 36,
-        previous: n > 1 ? `/post/?path=%2F${n - 1}.svg` : "",
-        next: n < 36 ? `/post/?path=%2F${n + 1}.svg` : "",
-        galleryUrl: "/?path=%2F",
+        previous: n > 1 ? mediaURL(n - 1) : "",
+        next: n < 36 ? mediaURL(n + 1) : "",
+        galleryUrl: mediaURL(n, true),
       },
     });
   });
@@ -287,8 +296,8 @@ test("infinite-scroll viewer preserves tiles, scroll, focus, and history", async
 }) => {
   await page.goto("/?path=%2F");
   await page
-    .getByRole("link", { name: "Image 12", exact: true })
-    .scrollIntoViewIfNeeded();
+    .getByRole("button", { name: "Load more", exact: true })
+    .dispatchEvent("click");
   await expect(
     page.getByRole("link", { name: "Image 13", exact: true }),
   ).toBeVisible();
@@ -341,8 +350,8 @@ test("reloading an infinite-scroll modal can load earlier pages", async ({
 }) => {
   await page.goto("/?path=%2F");
   await page
-    .getByRole("link", { name: "Image 12", exact: true })
-    .scrollIntoViewIfNeeded();
+    .getByRole("button", { name: "Load more", exact: true })
+    .dispatchEvent("click");
   await expect(
     page.getByRole("link", { name: "Image 13", exact: true }),
   ).toBeVisible();
@@ -359,7 +368,7 @@ test("reloading an infinite-scroll modal can load earlier pages", async ({
   ).toBeVisible();
 });
 
-test("modal keyboard focus and realtime search", async ({ page }) => {
+test("modal keyboard focus and realtime search", async ({ page, isMobile }) => {
   await page.goto("/?path=%2F");
   const search = page.getByPlaceholder("Find a filename");
   await search.fill("Image");
@@ -370,10 +379,258 @@ test("modal keyboard focus and realtime search", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Image 1" })).toBeVisible();
   await expect(page.getByRole("dialog")).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(page.getByRole("link", { name: "Open original" })).toBeFocused();
+  await expect(
+    isMobile
+      ? page.getByRole("button", { name: "Details", exact: true })
+      : page.getByRole("link", { name: "Open original" }),
+  ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "✕ Close" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(tile).toBeFocused();
 });
 
+test("mobile viewer toggles controls, expands details and handles gestures", async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.skip(!isMobile, "Touch layout");
+  await page.goto("/?path=%2F");
+  await page.getByRole("link", { name: "Open Image 1", exact: true }).tap();
+  const stage = page.locator(".stage");
+  await expect(page.locator(".full-image")).toBeVisible();
+  await stage.tap();
+  await expect(page.locator(".viewer-toolbar")).toBeHidden();
+  await stage.tap();
+  await page.getByRole("button", { name: "Details", exact: true }).tap();
+  await expect(
+    page.getByRole("link", { name: "Download", exact: true }),
+  ).toBeVisible();
+  expect(
+    (await page.locator(".media-details h2").boundingBox())!.width,
+  ).toBeGreaterThan(170);
+  await page.screenshot({ path: testInfo.outputPath("details.png") });
+  await page.getByRole("button", { name: "Hide details" }).tap();
+  const swipe = async (x: number, y: number) => {
+    const start = { identifier: 1, clientX: 240, clientY: 180 };
+    const end = { ...start, clientX: x, clientY: y };
+    await stage.dispatchEvent("touchstart", { touches: [start] });
+    await stage.dispatchEvent("touchmove", { touches: [end] });
+    await stage.dispatchEvent("touchend", {
+      touches: [],
+      changedTouches: [end],
+    });
+  };
+  await swipe(80, 185);
+  await expect(page.getByRole("heading", { name: "Image 2" })).toBeVisible();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(stage).toHaveCSS("height", "390px");
+  await swipe(240, 320);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Open Image 1", exact: true }),
+  ).toBeFocused();
+});
+
+for (const action of ["Gallery button", "browser Back"] as const) {
+  test(`returning with ${action} after reload restores the selected tile`, async ({
+    page,
+    isMobile,
+  }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1280, height: 500 });
+    await page.goto("/?path=%2F");
+    await page
+      .getByRole("button", { name: "Load more", exact: true })
+      .dispatchEvent("click");
+    const tile = page.getByRole("link", { name: "Open Image 24", exact: true });
+    await tile.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Image 24" })).toBeVisible();
+
+    if (action === "Gallery button") {
+      await page.getByRole("button", { name: "← Gallery" }).click();
+    } else {
+      await page.goBack();
+    }
+
+    await expect(page).toHaveURL(/p=2/);
+    await expect(tile).toBeFocused();
+    await expect(tile).toBeInViewport();
+  });
+}
+
+test("reload loads only the selected page and scroll fetches adjacent pages", async ({
+  page,
+  isMobile,
+}) => {
+  if (!isMobile) await page.setViewportSize({ width: 1280, height: 500 });
+  const requests: number[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/gallery")
+      requests.push(Number(url.searchParams.get("p") || 1));
+  });
+  const earlierRequested = Promise.withResolvers<void>();
+  const releaseEarlier = Promise.withResolvers<void>();
+  await page.route("**/api/gallery?*", async (route) => {
+    if (
+      !new URL(route.request().url()).searchParams.has("p") ||
+      new URL(route.request().url()).searchParams.get("p") === "1"
+    ) {
+      earlierRequested.resolve();
+      await releaseEarlier.promise;
+    }
+    await route.fallback();
+  });
+
+  await page.goto("/post/?path=%2F24.svg&p=2&q=svg");
+  await page.waitForLoadState("networkidle");
+  requests.length = 0;
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Image 24" })).toBeVisible();
+  await page.getByRole("button", { name: "← Gallery" }).click();
+  const selected = page.getByRole("link", {
+    name: "Open Image 24",
+    exact: true,
+  });
+  await expect(selected).toBeFocused();
+  await page.waitForLoadState("networkidle");
+  expect(requests).toEqual([2]);
+
+  await page.evaluate(() => scrollTo(0, 0));
+  await earlierRequested.promise;
+  const anchor = page.getByRole("link", { name: "Open Image 13", exact: true });
+  const previousY = (await anchor.boundingBox())!.y;
+  releaseEarlier.resolve();
+  const firstTile = page.getByRole("link", {
+    name: "Open Image 1",
+    exact: true,
+  });
+  await expect(firstTile).toHaveCount(1);
+  expect(Math.abs((await anchor.boundingBox())!.y - previousY)).toBeLessThan(5);
+  expect(requests).toEqual([2, 1]);
+
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await expect(
+    page.getByRole("link", { name: "Open Image 25", exact: true }),
+  ).toHaveCount(1);
+  expect(requests).toEqual([2, 1, 3]);
+  await expect(selected).toHaveCount(1);
+  await expect(page).toHaveURL(/q=svg/);
+});
+
+test("frosted backdrop stays visible around the desktop viewer", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Desktop modal");
+  await page.goto("/?path=%2F");
+  await page.getByRole("link", { name: "Open Image 1", exact: true }).click();
+  const backdrop = page.locator(".viewer-backdrop");
+  await expect(backdrop).toHaveCSS("backdrop-filter", /blur\(/);
+  await expect(backdrop).toHaveCSS("background-color", "rgba(7, 21, 27, 0.45)");
+});
+
+test("phone video keeps its full frame and reachable controls in portrait and landscape", async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.skip(!isMobile, "Touch layout");
+  const format = await page.evaluate(() =>
+    document
+      .createElement("video")
+      .canPlayType('video/mp4; codecs="avc1.64000a"')
+      ? "mp4"
+      : "webm",
+  );
+  const filename = `test-pattern.${format}`;
+  const clip = {
+    name: filename,
+    path: `/${filename}`,
+    type: "video",
+    url: `/fs/${filename}`,
+    viewerUrl: `/post/?path=%2F${filename}`,
+    size: 1024,
+    modified: "2026-01-01",
+  };
+  await page.route("**/api/media?*", (route) =>
+    route.fulfill({
+      json: { item: clip, position: 1, total: 1, galleryUrl: "/?path=%2F" },
+    }),
+  );
+  await page.route(`**${clip.url}`, (route) =>
+    route.fulfill({
+      path: fileURLToPath(new URL(`./fixtures/${filename}`, import.meta.url)),
+      contentType: `video/${format}`,
+    }),
+  );
+  await page.goto(clip.viewerUrl);
+  const player = page.locator(".video-preview");
+  const picture = player.locator(".image-viewport");
+  const controls = page.getByRole("group", { name: "Video playback controls" });
+  await expect(page.getByRole("slider", { name: "Seek video" })).toBeEnabled();
+
+  for (const viewport of [
+    { width: 402, height: 654 },
+    { width: 320, height: 480 },
+    { width: 874, height: 292 },
+    { width: 568, height: 260 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect
+      .poll(async () => (await picture.boundingBox())!.height)
+      .toBe(viewport.height);
+    const toolbar = (await page.locator(".viewer-toolbar").boundingBox())!;
+    const zoom = (await page
+      .getByRole("group", { name: "Video zoom" })
+      .boundingBox())!;
+    expect(zoom.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
+    const frame = (await picture.boundingBox())!;
+    const video = (await picture.locator("video").boundingBox())!;
+    expect(video).toEqual(frame);
+    const dock = (await controls.boundingBox())!;
+    expect(dock.y + dock.height).toBeLessThanOrEqual(viewport.height);
+    expect(dock.x + dock.width).toBeLessThanOrEqual(viewport.width);
+    await expect(
+      page.getByRole("button", { name: "Fullscreen" }),
+    ).toBeInViewport();
+    if (viewport.width < viewport.height) {
+      const options = page.getByRole("button", { name: "Playback options" });
+      await options.tap();
+      await expect(
+        page.getByRole("combobox", { name: "Playback speed" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Loop video" }),
+      ).toBeVisible();
+      await options.tap();
+      await expect(
+        page.getByRole("combobox", { name: "Playback speed" }),
+      ).toBeHidden();
+    }
+  }
+
+  await page.getByRole("button", { name: "Play", exact: true }).tap();
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() => picture.locator("video").evaluate((video) => video.currentTime))
+    .toBeGreaterThan(0.2);
+  await page.getByRole("button", { name: "Pause", exact: true }).tap();
+  await page.getByRole("button", { name: "Details", exact: true }).tap();
+  await expect(
+    page.getByRole("link", { name: "Download", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Hide details" }).tap();
+  await page.screenshot({ path: testInfo.outputPath("landscape-video.png") });
+
+  await picture.tap();
+  await expect(controls).toBeHidden();
+  await expect
+    .poll(async () => (await picture.boundingBox())!.height)
+    .toBe(260);
+  await picture.tap();
+  await expect(controls).toBeVisible();
+});
